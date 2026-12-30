@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f8f7f5, #2b2927);
+  --field: light-dark(#ebe8e4, #1f1e1c);
+  --line: light-dark(#dedad5, #3d3a37);
+  --text: light-dark(#23201d, #ece8e3);
+  --muted: light-dark(#6a645d, #a39c94);
+  --rust: light-dark(#a8431a, #ee8a5c);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; font-weight: 600; }
+h2 { margin: 32px 0 8px; font-size: 16px; font-weight: 600; }
+p { margin: 0 0 12px; }
+.muted { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+button, select, input {
+  height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--field); color: inherit; font: inherit; font-size: 14px;
+}
+button:hover { border-color: var(--muted); }
+.tools { display: flex; gap: 8px; margin-bottom: 16px; }
+.tools input { flex: 1; min-width: 0; }
+ul { margin: 0; padding: 0; list-style: none; }
+li { display: flex; align-items: center; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--line); }
+.entry { flex: 1; min-width: 0; padding: 7px 0; color: inherit; text-decoration: none; }
+.entry span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.entry span + span { color: var(--muted); font-size: 13px; }
+a.entry:hover span:first-child { color: var(--rust); text-decoration: underline; }
+time { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.failed { color: var(--rust); }
+dialog { max-width: 400px; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: inherit; }
+dialog::backdrop { background: #0006; }
+dialog form { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.danger { border-color: transparent; background: light-dark(#a8431a, #b04a20); color: #fff; }

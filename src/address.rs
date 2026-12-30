@@ -50,6 +50,11 @@ pub fn is_insecure(url: &str) -> bool {
     Url::parse(url).is_ok_and(|u| u.scheme() == "http")
 }
 
+/// Rechnername einer Adresse, klein geschrieben.
+pub fn host(url: &str) -> Option<String> {
+    Some(Url::parse(url).ok()?.host_str()?.to_lowercase())
+}
+
 fn is_http_scheme(scheme: &str) -> bool {
     scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
 }
@@ -181,5 +186,14 @@ mod tests {
     fn only_http_is_insecure() {
         assert!(is_insecure("http://example.com/"));
         assert!(!is_insecure("https://example.com/"));
+    }
+
+    #[test]
+    fn host_ignores_user_info_and_case() {
+        assert_eq!(
+            host("http://a@RUSTY.localhost/x").as_deref(),
+            Some("rusty.localhost")
+        );
+        assert_eq!(host("about:blank"), None);
     }
 }

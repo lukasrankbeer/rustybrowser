@@ -20,6 +20,8 @@ pub enum UiMessage {
     Reload,
     ToggleBookmark,
     OpenMenu,
+    OpenDownloads,
+    DismissNotice,
     DragWindow,
     Minimize,
     ToggleMaximize,

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>RustyBrowser</title>
+<link rel="stylesheet" href="chrome.css">
+<script src="chrome.js" defer></script>
+</head>
+<body>
+<header id="strip">
+  <div id="tabs" role="tablist" aria-label="Tabs"></div>
+  <button id="new-tab" class="icon" aria-label="Neuer Tab" title="Neuer Tab (Strg+T)">
+    <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+  </button>
+  <div id="drag"></div>
+  <button id="minimize" class="window" aria-label="Minimieren">
+    <svg viewBox="0 0 16 16"><path d="M3.5 8.5h9"/></svg>
+  </button>
+  <button id="maximize" class="window" aria-label="Maximieren">
+    <svg viewBox="0 0 16 16"><path d="M4 4h8v8H4z"/></svg>
+  </button>
+  <button id="close" class="window" aria-label="Schließen">
+    <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+  </button>
+</header>
+<nav id="toolbar" aria-label="Navigation">
+  <button id="back" class="icon" aria-label="Zurück" title="Zurück (Alt+Links)">
+    <svg viewBox="0 0 16 16"><path d="M13 8H3.5M7.5 4l-4 4 4 4"/></svg>
+  </button>
+  <button id="forward" class="icon" aria-label="Vor" title="Vor (Alt+Rechts)">
+    <svg viewBox="0 0 16 16"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg>
+  </button>
+  <button id="reload" class="icon" aria-label="Neu laden" title="Neu laden (Strg+R)">
+    <svg viewBox="0 0 16 16"><path d="M12.8 9.5A5 5 0 1 1 12 5l1 1.2M13.2 3v3.3H9.9"/></svg>
+  </button>
+  <form id="address-form">
+    <span id="insecure" hidden>Nicht sicher</span>
+    <input id="address" type="text" aria-label="Suchen oder Adresse eingeben" placeholder="Suchen oder Adresse eingeben" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button id="bookmark" type="button" class="icon" aria-pressed="false" aria-label="Lesezeichen" title="Lesezeichen (Strg+D)">
+      <svg viewBox="0 0 16 16"><path d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4L2.200 6.500l4-.6z"/></svg>
+    </button>
+  </form>
+  <button id="downloads" class="icon" hidden aria-label="Downloads" title="Downloads (Strg+J)">
+    <svg viewBox="0 0 16 16"><path d="M8 2.500v7.500M4.800 7L8 10.200 11.200 7M3 13.500h10"/></svg>
+  </button>
+  <button id="menu" class="icon" aria-label="Menü" aria-haspopup="menu" title="Menü">
+    <svg viewBox="0 0 16 16"><path d="M2.500 4.500h11M2.500 8h11M2.500 11.500h11"/></svg>
+  </button>
+</nav>
+<div id="notice" role="status" hidden>
+  <span id="notice-text"></span>
+  <button id="notice-action"></button>
+</div>
+</body>
+</html>
