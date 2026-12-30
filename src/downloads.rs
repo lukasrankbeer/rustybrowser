@@ -26,6 +26,14 @@ pub fn free_path(dir: &Path, name: &str, reserved: &HashSet<PathBuf>) -> PathBuf
         .expect("die Zaehlung endet nie")
 }
 
+/// Der bei "Speichern unter" gewaehlte Pfad. Liegt der Vorschlag im
+/// Standardordner, hat niemand einen Ordner gewaehlt.
+pub fn chosen_path(suggested: &Path, default_dir: &Path) -> Option<PathBuf> {
+    let key = |p: &Path| p.to_string_lossy().to_lowercase();
+    let dir = suggested.parent()?;
+    (suggested.is_absolute() && key(dir) != key(default_dir)).then(|| suggested.to_path_buf())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,5 +64,19 @@ mod tests {
         assert_eq!(name(dir.path(), "C:/Windows/x.exe", &[]), "x.exe");
         assert_eq!(name(dir.path(), "", &[]), "download");
         assert_eq!(name(dir.path(), "..", &[]), "download");
+    }
+
+    #[test]
+    fn keeps_a_folder_chosen_in_the_dialog() {
+        let default = Path::new(r"C:\Users\a\Downloads");
+        let chosen = |p: &str| chosen_path(Path::new(p), default);
+        let picked = r"D:\Bilder\b.png";
+        assert_eq!(chosen(picked), Some(PathBuf::from(picked)));
+        let below = r"C:\Users\a\Downloads\neu\b.png";
+        assert_eq!(chosen(below), Some(PathBuf::from(below)));
+        assert_eq!(chosen(r"C:\Users\a\Downloads\b.png"), None);
+        assert_eq!(chosen(r"c:\users\A\downloads\b.png"), None);
+        assert_eq!(chosen("b.png"), None);
+        assert_eq!(chosen(""), None);
     }
 }

@@ -50,4 +50,5 @@ senden. `RUSTYBROWSER_DATA_DIR` legt für Tests einen anderen Ordner fest.
 - Keine Vorschläge beim Tippen, kein Import, kein privater Modus
 - Fenster, die eine Seite ohne Klick öffnet, werden blockiert
 - Downloads ohne Prozentanzeige; ein abgebrochener Download lässt sich nicht fortsetzen
+- Strg+S speichert keine Seite; Bilder und Links gehen über das Kontextmenü
 - Der Zurück-Verlauf eines Tabs geht beim Neustart verloren

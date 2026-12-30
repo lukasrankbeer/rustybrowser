@@ -19,7 +19,7 @@ use std::{
 };
 use tao::{
     dpi::LogicalSize,
-    event::{Event, StartCause, WindowEvent},
+    event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoop, EventLoopProxy},
     platform::windows::WindowExtWindows,
     window::{Fullscreen, Theme, Window, WindowBuilder},
@@ -54,7 +54,6 @@ pub enum AppEvent {
     Popup {
         opener: ViewId,
         view: ViewId,
-        url: String,
     },
     DownloadStarted {
         view: ViewId,
@@ -109,6 +108,8 @@ struct App {
     unseen_downloads: bool,
     notice: Option<String>,
     fullscreen: Option<ViewId>,
+    /// Zuletzt gezeigter Tab. Nur ein Wechsel darf den Fokus versetzen.
+    shown: Option<TabId>,
     quit: bool,
     _context: WebContext,
     window: Rc<Window>,
@@ -135,16 +136,22 @@ pub fn run(
         was_corrupt,
         data_dir,
     )?;
+    let mut next_check: Option<Instant> = None;
     event_loop.run(move |event, _, flow| {
         match event {
             // Ausserhalb von Downloads schlaeft die Schleife bis zum naechsten Ereignis.
-            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
-                app.factory.check_downloads();
-            }
             Event::MainEventsCleared => {
-                *flow = match app.factory.is_downloading() {
-                    true => ControlFlow::WaitUntil(Instant::now() + Duration::from_secs(1)),
-                    false => ControlFlow::Wait,
+                if next_check.is_some_and(|time| time <= Instant::now()) {
+                    app.factory.check_downloads();
+                    next_check = None;
+                }
+                *flow = if app.factory.is_downloading() {
+                    ControlFlow::WaitUntil(
+                        *next_check.get_or_insert_with(|| Instant::now() + Duration::from_secs(1)),
+                    )
+                } else {
+                    next_check = None;
+                    ControlFlow::Wait
                 };
             }
             Event::UserEvent(event) => app.handle(event),
@@ -190,6 +197,7 @@ impl App {
                 "Die Browserdaten waren beschädigt. Eine Kopie wurde aufbewahrt.".to_string()
             }),
             fullscreen: None,
+            shown: None,
             quit: false,
             _context: context,
             window,
@@ -199,6 +207,10 @@ impl App {
     }
 
     fn window_event(&mut self, event: WindowEvent) {
+        // Nach dem Beenden kommen noch gepufferte Ereignisse an.
+        if self.quit {
+            return;
+        }
         match event {
             WindowEvent::CloseRequested => self.request_quit(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
@@ -223,11 +235,18 @@ impl App {
     }
 
     fn handle(&mut self, event: AppEvent) {
+        if self.quit {
+            return;
+        }
         match event {
             AppEvent::Ui(view, message) => self.message(view, message),
             AppEvent::Shortcut(shortcut) => self.shortcut(shortcut),
             AppEvent::GotFocus(view) => {
                 self.chrome_focused = view == CHROME;
+                if !self.chrome_focused && self.chrome_ready {
+                    // Eine angefangene Eingabe darf die echte Adresse nicht verdecken.
+                    let _ = self.chrome.evaluate_script("window.resetAddress()");
+                }
                 return;
             }
             AppEvent::ShowWindow => {
@@ -238,6 +257,7 @@ impl App {
                 self.save_session();
                 self.quit = true;
                 crate::message_box(
+                    Some(self.window.hwnd()),
                     "Die Browser-Engine wurde unerwartet beendet. Starte RustyBrowser neu, \
                      deine Tabs sind gespeichert.",
                 );
@@ -255,7 +275,16 @@ impl App {
             }
             AppEvent::UrlChanged(view, url) => {
                 let Some(tab) = self.tab_of(view) else { return };
-                self.view_mut(tab).committed = true;
+                let view = self.view_mut(tab);
+                view.committed = true;
+                // Der naechste Titel gehoert schon zur neuen Seite.
+                if view
+                    .visit
+                    .as_ref()
+                    .is_some_and(|(_, last)| last != without_fragment(&url))
+                {
+                    view.visit = None;
+                }
                 if let Some(tab) = self.tabs.get_mut(tab) {
                     tab.page = Page::Web(url);
                 }
@@ -298,16 +327,18 @@ impl App {
                 let Some(tab) = self.tab_of(view) else { return };
                 self.close_tab(tab);
             }
-            AppEvent::Popup { opener, view, url } => {
+            AppEvent::Popup { opener, view } => {
                 let webview = self.factory.popups.borrow_mut().remove(&view);
                 let (Some(webview), Some(opener)) = (webview, self.tab_of(opener)) else {
                     return;
                 };
                 // Nur in den Vordergrund, wenn der Nutzer noch auf der Seite ist.
                 let activate = self.tabs.active().id == opener;
-                let tab = self.tabs.open(Page::Web(url.clone()), activate);
+                // Bis die Seite da ist, kann der Ursprung den Inhalt bestimmen.
+                // Ihre Adresse steht deshalb erst mit `UrlChanged` in der Leiste.
+                let blank = Page::Web("about:blank".into());
+                let tab = self.tabs.open_from(opener, blank, activate);
                 if let Some(tab) = self.tabs.get_mut(tab) {
-                    tab.title = url;
                     tab.loaded = true;
                 }
                 self.views.insert(tab, View::new((view, webview)));
@@ -355,7 +386,11 @@ impl App {
             UiMessage::Ready if view == CHROME => {
                 self.chrome_ready = true;
                 self.push_state();
-                self.focus();
+                if self.tabs.active().page == Page::Internal(InternalPage::Start) {
+                    self.focus_address();
+                } else {
+                    self.focus();
+                }
             }
             UiMessage::Ready => self.push_page(),
             UiMessage::Navigate { input } => {
@@ -544,6 +579,9 @@ impl App {
         let Some(view) = self.views.remove(&id) else {
             return;
         };
+        if self.shown == Some(id) {
+            self.shown = None;
+        }
         if self.fullscreen == Some(view.id) {
             self.leave_fullscreen();
         }
@@ -606,6 +644,9 @@ impl App {
         }
         self.layout();
         self.push_page();
+        if self.shown.replace(id) == Some(id) {
+            return;
+        }
         if self.tabs.active().page == Page::Internal(InternalPage::Start) {
             self.focus_address();
         } else {
@@ -621,16 +662,16 @@ impl App {
         }) else {
             return;
         };
-        let without_fragment = url.split('#').next().unwrap_or_default().to_string();
+        let page = without_fragment(&url).to_string();
         let same = self.views[&tab]
             .visit
             .as_ref()
-            .is_some_and(|(_, last)| *last == without_fragment);
+            .is_some_and(|(_, last)| *last == page);
         if !is_web(&url) || same {
             return;
         }
         match self.store.add_visit(&url, &title) {
-            Ok(id) => self.view_mut(tab).visit = Some((id, without_fragment)),
+            Ok(id) => self.view_mut(tab).visit = Some((id, page)),
             Err(error) => self.report(&error),
         }
     }
@@ -734,7 +775,10 @@ impl App {
 
     fn confirm_quit(&self) -> bool {
         !self.factory.is_downloading()
-            || crate::confirm_box("Es laufen noch Downloads. Trotzdem beenden und abbrechen?")
+            || crate::confirm_box(
+                self.window.hwnd(),
+                "Es laufen noch Downloads. Trotzdem beenden und abbrechen?",
+            )
     }
 
     fn show_download(&mut self, id: i64) {
@@ -890,6 +934,10 @@ impl App {
             .get_mut(&tab)
             .expect("tab_of liefert nur geladene Tabs")
     }
+}
+
+fn without_fragment(url: &str) -> &str {
+    url.split('#').next().unwrap_or_default()
 }
 
 fn is_web(url: &str) -> bool {

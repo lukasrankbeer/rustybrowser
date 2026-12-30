@@ -98,6 +98,15 @@ fn valid_port(port: &str) -> Option<u16> {
     port.parse().ok()
 }
 
+/// Uebliche Dateiendungen, die keine Internet-Endungen sind. `.rs`, `.md`, `.zip`
+/// und `.mov` fehlen, weil es sie als Domain wirklich gibt.
+const FILE_EXTENSIONS: &[&str] = &[
+    "apk", "avi", "bak", "bat", "bmp", "cfg", "cmd", "cpp", "css", "csv", "dll", "doc", "docx",
+    "exe", "gif", "gz", "htm", "html", "ini", "iso", "jar", "jpeg", "jpg", "js", "json", "jsx",
+    "log", "mkv", "msi", "odt", "pdf", "png", "ppt", "pptx", "rar", "rtf", "sql", "svg", "tar",
+    "toml", "ts", "tsx", "txt", "wav", "webm", "webp", "xls", "xlsx", "xml", "yaml", "yml",
+];
+
 fn looks_like_domain(host: &str) -> bool {
     let labels: Vec<&str> = host.split('.').collect();
     let valid = |l: &&str| {
@@ -112,7 +121,8 @@ fn looks_like_domain(host: &str) -> bool {
     };
     let tld_ok = tld.to_ascii_lowercase().starts_with("xn--")
         || (tld.chars().count() >= 2 && tld.chars().all(char::is_alphabetic));
-    labels.len() >= 2 && labels.iter().all(valid) && tld_ok
+    let is_file = FILE_EXTENSIONS.contains(&tld.to_ascii_lowercase().as_str());
+    labels.len() >= 2 && labels.iter().all(valid) && tld_ok && !is_file
 }
 
 #[cfg(test)]
@@ -151,6 +161,10 @@ mod tests {
         );
         for input in [
             "3.14",
+            "rechnung.pdf",
+            "Setup.EXE",
+            "node.js",
+            "foto.jpg",
             "256.1.1.1",
             "javascript:alert(1)",
             "data:text/html,x",

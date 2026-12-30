@@ -181,18 +181,13 @@ impl Store {
         Ok(())
     }
 
+    /// Neueste zuerst. Filtert in Rust, weil `LIKE` von SQLite bei Umlauten
+    /// zwischen Gross und Klein unterscheidet.
     pub fn history(&self, query: &str, limit: u32) -> Result<Vec<Visit>> {
-        let escaped = query
-            .replace('\\', r"\\")
-            .replace('%', r"\%")
-            .replace('_', r"\_");
+        let query = query.to_lowercase();
         self.db
-            .prepare(
-                r"SELECT id, url, title, visited_at FROM history
-                  WHERE url LIKE ?1 ESCAPE '\' OR title LIKE ?1 ESCAPE '\'
-                  ORDER BY id DESC LIMIT ?2",
-            )?
-            .query_map(params![format!("%{escaped}%"), limit], |r| {
+            .prepare("SELECT id, url, title, visited_at FROM history ORDER BY id DESC")?
+            .query_map([], |r| {
                 Ok(Visit {
                     id: r.get(0)?,
                     url: r.get(1)?,
@@ -200,6 +195,14 @@ impl Store {
                     visited_at: r.get(3)?,
                 })
             })?
+            .filter(|visit| {
+                visit.as_ref().map_or(true, |v| {
+                    query.is_empty()
+                        || v.title.to_lowercase().contains(&query)
+                        || v.url.to_lowercase().contains(&query)
+                })
+            })
+            .take(limit as usize)
             .collect()
     }
 
@@ -349,6 +352,15 @@ mod tests {
             assert_eq!(found.len(), 1, "{query}");
             assert_eq!(found[0].url, url);
         }
+    }
+
+    #[test]
+    fn history_search_ignores_case_of_umlauts() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = open(dir.path());
+        s.add_visit("https://a/", "Übersetzung").unwrap();
+        assert_eq!(s.history("übersetz", 10).unwrap().len(), 1);
+        assert_eq!(s.history("ÜBERSETZ", 10).unwrap().len(), 1);
     }
 
     #[test]

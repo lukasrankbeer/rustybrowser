@@ -156,7 +156,6 @@ impl Factory {
                         let _ = factory.proxy.send_event(AppEvent::Popup {
                             opener: id,
                             view: popup,
-                            url,
                         });
                         NewWindowResponse::Create { webview }
                     }
@@ -269,9 +268,14 @@ impl Factory {
             )?;
             let factory = self.clone();
             core.cast::<ICoreWebView2_4>()?.add_DownloadStarting(
-                &DownloadStartingEventHandler::create(Box::new(move |_, args| match args {
-                    Some(args) => factory.start_download(id, &args),
-                    None => Ok(()),
+                &DownloadStartingEventHandler::create(Box::new(move |core, args| {
+                    let (Some(core), Some(args)) = (core, args) else {
+                        return Ok(());
+                    };
+                    let profile = core.cast::<ICoreWebView2_13>()?.Profile()?;
+                    let default_dir =
+                        PathBuf::from(read(|p| profile.DefaultDownloadFolderPath(p))?);
+                    factory.start_download(id, &args, &default_dir)
                 })),
                 &mut token,
             )?;
@@ -283,21 +287,26 @@ impl Factory {
         self: &Rc<Self>,
         id: ViewId,
         args: &ICoreWebView2DownloadStartingEventArgs,
+        default_dir: &Path,
     ) -> windows::core::Result<()> {
         unsafe {
             let operation = args.DownloadOperation()?;
             let url = read(|p| operation.Uri(p))?;
             let suggested = PathBuf::from(read(|p| args.ResultFilePath(p))?);
             let name = suggested.file_name().unwrap_or_default().to_string_lossy();
-            let dir = download_dir();
+            // Ein im Dialog gewaehlter Pfad gilt, das Ueberschreiben ist dort bestaetigt.
+            // Ein neuer Versuch desselben Downloads behaelt seinen bisherigen Pfad.
+            let chosen = downloads::chosen_path(&suggested, default_dir)
+                .filter(|path| !self.running.borrow().contains_key(path));
             let retry = self
                 .running
                 .borrow()
                 .iter()
-                .find(|(_, r)| r.view == id && r.url == url && r.is_broken())
+                .find(|(_, r)| chosen.is_none() && r.view == id && r.url == url && r.is_broken())
                 .map(|(path, _)| path.clone());
             let is_retry = retry.is_some();
-            let path = retry.unwrap_or_else(|| {
+            let path = retry.or(chosen).unwrap_or_else(|| {
+                let dir = download_dir();
                 let reserved: HashSet<PathBuf> = self.running.borrow().keys().cloned().collect();
                 downloads::free_path(&dir, &name, &reserved)
             });

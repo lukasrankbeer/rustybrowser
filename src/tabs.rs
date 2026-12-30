@@ -29,6 +29,8 @@ pub struct Tab {
     pub title: String,
     pub loaded: bool,
     pub crashed: bool,
+    /// Tab, aus dem dieser geoeffnet wurde.
+    opener: Option<TabId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,6 +109,15 @@ impl TabList {
         id
     }
 
+    /// Wie `open`, merkt sich aber den Tab, zu dem es beim Schliessen zurueckgeht.
+    pub fn open_from(&mut self, opener: TabId, page: Page, activate: bool) -> TabId {
+        let id = self.open(page, activate);
+        if let Some(tab) = self.get_mut(id) {
+            tab.opener = Some(opener);
+        }
+        id
+    }
+
     pub fn close(&mut self, id: TabId) -> CloseResult {
         let Some(index) = self.index(id) else {
             return CloseResult::NotFound;
@@ -114,10 +125,15 @@ impl TabList {
         if self.tabs.len() == 1 {
             return CloseResult::LastClosed;
         }
+        let was_active = index == self.active;
         let tab = self.tabs.remove(index);
+        let opener = tab.opener.filter(|_| was_active);
         self.closed.push((tab.page, tab.title));
         if index < self.active || self.active == self.tabs.len() {
             self.active -= 1;
+        }
+        if let Some(opener) = opener {
+            self.activate(opener);
         }
         CloseResult::Closed
     }
@@ -156,6 +172,7 @@ impl TabList {
             title,
             loaded: false,
             crashed: false,
+            opener: None,
         }
     }
 
@@ -220,6 +237,23 @@ mod tests {
         let (mut t, [a, b, _]) = abc();
         t.close(a);
         assert_eq!(t.active().id, b);
+    }
+
+    #[test]
+    fn closing_a_popup_returns_to_its_opener() {
+        let (mut t, [a, b, c]) = abc();
+        let popup = t.open_from(b, web("login"), true);
+        t.close(popup);
+        assert_eq!(t.active().id, b);
+        // Gibt es den Ursprung nicht mehr, gilt die normale Regel.
+        let popup = t.open_from(b, web("login"), true);
+        t.close(b);
+        t.close(popup);
+        assert_eq!(t.active().id, c);
+        // Ein Pop-up im Hintergrund holt niemanden nach vorn.
+        let popup = t.open_from(a, web("login"), false);
+        t.close(popup);
+        assert_eq!(t.active().id, c);
     }
 
     #[test]

@@ -13,7 +13,7 @@ use std::{
 use tao::event_loop::{EventLoop, EventLoopBuilder, EventLoopProxy};
 use windows::{
     Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE},
+        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND},
         System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject},
         UI::WindowsAndMessaging::{
             ASFW_ANY, AllowSetForegroundWindow, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_YESNO,
@@ -30,12 +30,12 @@ fn main() {
         return;
     }
     if wry::webview_version().is_err() {
-        return message_box("Die Microsoft Edge WebView2 Runtime fehlt.");
+        return message_box(None, "Die Microsoft Edge WebView2 Runtime fehlt.");
     }
     let result = Store::open(&dir)
         .and_then(|(store, was_corrupt)| app::run(event_loop, store, was_corrupt, dir));
     if let Err(error) = result {
-        message_box(&format!("RustyBrowser kann nicht starten: {error}"));
+        message_box(None, &format!("RustyBrowser kann nicht starten: {error}"));
     }
 }
 
@@ -67,14 +67,22 @@ fn claim_instance(dir: &Path, proxy: EventLoopProxy<AppEvent>) -> bool {
     true
 }
 
-pub fn message_box(text: &str) {
-    show_box(text, MB_ICONERROR);
+pub fn message_box(owner: Option<isize>, text: &str) {
+    show_box(owner, text, MB_ICONERROR);
 }
 
-pub fn confirm_box(text: &str) -> bool {
-    show_box(text, MB_YESNO | MB_ICONWARNING) == IDYES.0
+pub fn confirm_box(owner: isize, text: &str) -> bool {
+    show_box(Some(owner), text, MB_YESNO | MB_ICONWARNING) == IDYES.0
 }
 
-fn show_box(text: &str, style: MESSAGEBOX_STYLE) -> i32 {
-    unsafe { MessageBoxW(None, &HSTRING::from(text), h!("RustyBrowser"), style).0 }
+fn show_box(owner: Option<isize>, text: &str, style: MESSAGEBOX_STYLE) -> i32 {
+    unsafe {
+        MessageBoxW(
+            owner.map(|h| HWND(h as _)),
+            &HSTRING::from(text),
+            h!("RustyBrowser"),
+            style,
+        )
+        .0
+    }
 }

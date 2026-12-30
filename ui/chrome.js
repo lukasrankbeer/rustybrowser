@@ -63,9 +63,10 @@ function renderTabs() {
 
 window.setState = (next) => {
   const switched = state?.active !== next.active;
+  const moved = state?.address !== next.address;
   state = next;
   renderTabs();
-  if (switched) typing = false;
+  if (switched || (moved && !document.hasFocus())) typing = false;
   // Waehrend der Eingabe bleibt der Text des Nutzers stehen.
   if (!typing && address.value !== state.address) {
     address.value = state.address;
@@ -95,11 +96,14 @@ address.addEventListener("mouseup", () => {
   if (clicked && address.selectionStart === address.selectionEnd) address.select();
   clicked = false;
 });
-address.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+window.resetAddress = () => {
   typing = false;
   address.value = state?.address ?? "";
   $("insecure").hidden = !state?.insecure;
+};
+address.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  window.resetAddress();
   address.select();
 });
 $("address-form").addEventListener("submit", (e) => {
